@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<title>Siege & Steel</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{background:#1a0e04;display:flex;flex-direction:column;align-items:center;min-height:100vh;font-family:Georgia,serif;overflow-x:hidden;touch-action:manipulation}
+#game{width:100%;max-width:800px;position:relative}
+#topbar{background:#2a1808;border-bottom:2px solid #8a5020;padding:6px 10px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:4px}
+#topbar h1{font-size:18px;color:#ffd060;letter-spacing:2px;text-shadow:0 0 10px #ff8020}
+.faction-info{display:flex;gap:8px;align-items:center}
+.faction-badge{background:#3a2010;border:1px solid #8a5020;border-radius:4px;padding:3px 8px;font-size:11px;color:#e8c070}
+.hp-bar{width:80px;height:8px;background:#3a1010;border-radius:4px;overflow:hidden;border:1px solid #6a3010}
+.hp-fill{height:100%;border-radius:4px;transition:width 0.3s}
+#canvas-wrap{position:relative;width:100%;background:#87CEEB;overflow:hidden}
+#gc{display:block;width:100%;cursor:crosshair;touch-action:none}
+#ui-panel{background:#1e1008;border-top:2px solid #6a3810;padding:8px;display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.btn{background:#3a2010;border:2px solid #8a5020;border-radius:6px;padding:6px 12px;color:#e8c070;font-size:12px;cursor:pointer;font-family:Georgia,serif;min-width:60px;text-align:center;-webkit-tap-highlight-color:transparent;user-select:none}
+.btn:hover,.btn:active{background:#5a3018;border-color:#c8802a;color:#ffd878}
+.btn.active{background:#8a4010;border-color:#ffa030;color:#fff}
+.btn.red{border-color:#c03020;color:#ff8070}
+.btn.red:hover{background:#6a1810}
+.btn.green{border-color:#208030;color:#80e090}
+.btn.green:hover{background:#184820}
+#weapon-row{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;padding:4px 0}
+#status-bar{background:#0e0804;border-top:1px solid #4a2808;padding:4px 10px;font-size:11px;color:#c8a060;text-align:center;min-height:22px}
+#dice-overlay{display:none;position:fixed;top:50%;left:50%;transform:translate(-50%,-50%);background:#2a1808;border:3px solid #c8802a;border-radius:12px;padding:20px;text-align:center;z-index:100;min-width:200px}
+#dice-overlay h3{color:#ffd060;margin-bottom:10px;font-size:16px}
+.dice-result{font-size:48px;margin:10px 0}
+#dice-overlay p{color:#e8c070;font-size:13px}
+#modal{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.85);z-index:200;display:flex;align-items:center;justify-content:center}
+#modal-box{background:#2a1808;border:3px solid #c8802a;border-radius:12px;padding:24px;max-width:380px;width:90%;text-align:center}
+#modal-box h2{color:#ffd060;font-size:20px;margin-bottom:12px}
+#modal-box p{color:#e8c070;font-size:13px;margin-bottom:16px;line-height:1.5}
+.modal-btns{display:flex;gap:8px;justify-content:center;flex-wrap:wrap}
+#powerbar-wrap{position:absolute;bottom:8px;left:50%;transform:translateX(-50%);width:160px;display:none;z-index:10}
+#powerbar-bg{width:100%;height:14px;background:#1a0808;border:2px solid #8a5020;border-radius:7px;overflow:hidden}
+#powerbar-fill{height:100%;width:0%;background:#ff4020;border-radius:7px;transition:width 0.05s}
+#powerbar-label{text-align:center;color:#ffd060;font-size:10px;margin-top:2px;font-family:Georgia,serif}
+#angle-display{position:absolute;top:8px;left:8px;background:rgba(20,10,2,0.8);border:1px solid #6a3810;border-radius:4px;padding:3px 8px;color:#ffd060;font-size:11px;display:none;z-index:10}
+@media(max-width:480px){
+  #topbar h1{font-size:14px}
+  .btn{padding:5px 8px;font-size:11px;min-width:48px}
+  .hp-bar{width:55px}
+}
+</style>
+</head>
+<body>
+<div id="game">
+<div id="topbar">
+  <h1>⚔ SIEGE & STEEL ⚔</h1>
+  <div class="faction-info">
+    <div>
+      <div class="faction-badge" id="p1-badge">P1: Knights</div>
+      <div class="hp-bar"><div class="hp-fill" id="p1-hp" style="width:100%;background:#40c040"></div></div>
+    </div>
+    <div id="p2-section">
+      <div class="faction-badge" id="p2-badge">P2: Pirates</div>
+      <div class="hp-bar"><div class="hp-fill" id="p2-hp" style="width:100%;background:#e04040"></div></div>
+    </div>
+  </div>
+</div>
+<div id="canvas-wrap">
+  <canvas id="gc"></canvas>
+  <div id="powerbar-wrap">
+    <div id="powerbar-bg"><div id="powerbar-fill"></div></div>
+    <div id="powerbar-label">POWER</div>
+  </div>
+  <div id="angle-display" id="angle-disp">Angle: 45°</div>
+</div>
+<div id="ui-panel">
+  <div id="weapon-row">
+    <button class="btn active" id="w-catapult" onclick="selectWeapon('catapult')">🪨 Catapult</button>
+    <button class="btn" id="w-cannon" onclick="selectWeapon('cannon')">💥 Cannon</button>
+    <button class="btn" id="w-crossbow" onclick="selectWeapon('crossbow')">🏹 Crossbow</button>
+    <button class="btn" id="w-trebuchet" onclick="selectWeapon('trebuchet')">🎯 Trebuchet</button>
+  </div>
+  <div style="display:flex;gap:5px;flex-wrap:wrap;justify-content:center">
+    <button class="btn green" onclick="openMenu()">Menu</button>
+    <button class="btn" onclick="toggleBuild()">🏰 Build</button>
+    <button class="btn" onclick="rollDice()">🎲 Dice</button>
+    <button class="btn" onclick="nextTurn()">⏭ End Turn</button>
+    <button class="btn red" onclick="resetGame()">↺ Reset</button>
+  </div>
+</div>
+<div id="status-bar">Welcome to Siege & Steel! Select a weapon and tap the battlefield to fire.</div>
+</div>
+
+<div id="dice-overlay">
+  <h3 id="dice-title">Combat Roll!</h3>
+  <div class="dice-result" id="dice-val">⚄</div>
+  <p id="dice-desc">Rolling...</p>
+  <button class="btn" onclick="closeDice()" style="margin-top:8px">OK</button>
+</div>
+
+<div id="modal" style="display:none">
+  <div id="modal-box">
+    <h2 id="modal-title">Siege & Steel</h2>
+    <p id="modal-text">Choose your game mode to begin!</p>
+    <div class="modal-btns" id="modal-btns"></div>
+  </div>
+</div>
+
+<script>
+var canvas=document.getElementById('gc');
+var ctx=canvas.getContext('2d');
+var W,H;
+
+function resize(){
+  var wrap=document.getElementById('canvas-wrap');
+  W=wrap.offsetWidth;
+  H=Math.min(Math.floor(W*0.6),400);
+  canvas.width=W;canvas.height=H;
+  canvas.style.height=H+'px';
+  draw();
+}
+window.addEventListener('resize',resize);
+
+// PHYSICS ENGINE
+var GRAV=0.25;
+var projectiles=[];
+var particles=[];
+var explosions=[];
+
+function Projectile(x,y,vx,vy,type,owner){
+  return{x:x,y:y,vx:vx,vy:vy,type:type,owner:owner,alive:true,trail:[],r:getRadius(type)};
+}
+function getRadius(type){return{catapult:10,cannon:8,crossbow:5,trebuchet:14}[type]||8;}
+function getDamage(type){return{catapult:20,cannon:35,crossbow:12,trebuchet:45}[type]||20;}
+function getColor(type){return{catapult:'#808070',cannon:'#404040',crossbow:'#c87040',trebuchet:'#605850'}[type]||'#808070';}
+function getSpeed(type,power){
+  var base={catapult:12,cannon:16,crossbow:18,trebuchet:10}[type]||12;
+  return base*(0.4+power*0.6);
+}
+function getGravMult(type){return{catapult:1,cannon:0.7,crossbow:0.5,trebuchet:1.3}[type]||1;}
+
+function spawnParticles(x,y,color,n){
+  for(var i=0;i<n;i++){
+    var a=Math.random()*Math.PI*2,s=2+Math.random()*4;
+    particles.push({x:x,y:y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,life:1,color:color,r:2+Math.random()*3});
+  }
+}
+
+function spawnExplosion(x,y,r){
+  explosions.push({x:x,y:y,r:r,maxR:r*3,life:1});
+  spawnParticles(x,y,'#ff8020',12);
+  spawnParticles(x,y,'#ffcc20',8);
+}
+
+function updatePhysics(){
+  projectiles.forEach(function(p){
+    if(!p.alive)return;
+    p.trail.push({x:p.x,y:p.y});
+    if(p.trail.length>12)p.trail.shift();
+    p.vy+=GRAV*getGravMult(p.type);
+    p.x+=p.vx;p.y+=p.vy;
+    if(p.y>H-groundH){
+      p.alive=false;
+      spawnExplosion(p.x,H-groundH,p.r*2);
+      checkHit(p,p.x,H-groundH);
+    }
+    if(p.x<0||p.x>W||p.y<-200)p.alive=false;
+  });
+  projectiles=projectiles.filter(function(p){return p.alive||p.trail.length>0;});
+
+  particles.forEach(function(p){
+    p.x+=p.vx;p.y+=p.vy;p.vy+=0.1;p.life-=0.04;p.vx*=0.95;
+  });
+  particles=particles.filter(function(p){return p.life>0;});
+
+  explosions.forEach(function(e){
+    e.r+=3;e.life-=0.08;
+  });
+  explosions=explosions.filter(function(e){return e.life>0;});
+}
+
+function checkHit(proj,hx,hy){
+  var dmg=getDamage(proj.type);
+  var hit=false;
+  structures.forEach(function(s){
+    if(!s.alive)return;
+    var dx=hx-s.x,dy=hy-s.y;
+    if(Math.abs(dx)<s.w/2+proj.r&&Math.abs(dy)<s.h/2+proj.r){
+      s.hp-=dmg;if(s.hp<=0){s.alive=false;spawnExplosion(s.x,s.y,s.w);}
+      hit=true;
+    }
+  });
+  units.forEach(function(u){
+    if(!u.alive)return;
+    var dx=hx-u.x,dy=hy-u.y;
+    if(Math.sqrt(dx*dx+dy*dy)<20+proj.r){
+      u.hp-=dmg;if(u.hp<=0){u.alive=false;spawnExplosion(u.x,u.y,15);}
+      hit=true;
+    }
+  });
+  if(hit){
+    var target=proj.owner===1?2:1;
+    updateHPBar(target);
+    status('Direct hit! '+(proj.owner===1?G.p2name:G.p1name)+' takes '+dmg+' damage!');
+  }
+}
+
+function updateHPBar(player){
+  var total=0,alive=0;
+  units.forEach(function(u){if(u.player===player){total++;if(u.alive)alive++;}});
+  structures.forEach(function(s){if(s.player===player){total++;if(s.alive)alive++;}});
+  if(total===0)return;
+  var pct=Math.round((alive/total)*100);
+  var el=document.getElementById('p'+player+'-hp');
+  if(el)el.style.width=pct+'%';
+  if(pct===0)checkWin(player);
+}
+
+function checkWin(loser){
+  var winner=loser===1?2:1;
+  var name=winner===1?G.p1name:G.p2name;
+  setTimeout(function(){showModal('VICTORY!',name+' has won the battle! The enemy fortress lies in ruins.',['Play Again'],function(){resetGame();});},800);
+}
+// GAME STATE
+var G={
+  mode:'menu',players:2,turn:1,round:1,
+  p1name:'Knights',p2name:'Pirates',
+  p1faction:'knights',p2faction:'pirates',
+  weapon:'catapult',building:false,
+  fired:false,power:0,charging:false,
+  angle:45,aimX:0,aimY:0
+};
+
+var groundH=60;
+var structures=[];
+var units=[];
+var weapons=[];
+
+// FACTIONS
+var FACTIONS={
+  knights:{name:'Knights',color:'#4060c0',accent:'#8090f0',unitColor:'#3050a0',castleColor:'#8a9090'},
+  pirates:{name:'Pirates',color:'#c04020',accent:'#f08060',unitColor:'#a03010',castleColor:'#7a5030'},
+  orcs:{name:'Orcs',color:'#407820',accent:'#80c040',unitColor:'#306010',castleColor:'#506030'},
+  undead:{name:'Undead',color:'#6040a0',accent:'#a080e0',unitColor:'#503080',castleColor:'#504060'}
+};
+
+var UNIT_TYPES={
+  infantry:{name:'Infantry',hp:40,maxhp:40,dmg:15,range:30,w:14,h:22,cost:1},
+  archer:{name:'Archer',hp:25,maxhp:25,dmg:20,range:120,w:12,h:20,cost:1},
+  cavalry:{name:'Cavalry',hp:60,maxhp:60,dmg:25,range:35,w:20,h:24,cost:2},
+  cannon:{name:'Cannon',hp:30,maxhp:30,dmg:40,range:200,w:24,h:16,cost:3}
+};
+
+var STRUCT_TYPES={
+  wall:{name:'Wall',hp:80,maxhp:80,w:16,h:40},
+  tower:{name:'Tower',hp:120,maxhp:120,w:30,h:60},
+  gate:{name:'Gate',hp:100,maxhp:100,w:24,h:44},
+  keep:{name:'Keep',hp:200,maxhp:200,w:50,h:70}
+};
+
+function makeUnit(type,x,y,player){
+  var t=UNIT_TYPES[type];
+  var f=player===1?G.p1faction:G.p2faction;
+  return{type:type,x:x,y:y,player:player,faction:f,hp:t.hp,maxhp:t.maxhp,dmg:t.dmg,range:t.range,w:t.w,h:t.h,alive:true,moving:false,vx:0};
+}
+
+function makeStruct(type,x,y,player){
+  var t=STRUCT_TYPES[type];
+  var f=player===1?G.p1faction:G.p2faction;
+  return{type:type,x:x,y:y,player:player,faction:f,hp:t.hp,maxhp:t.maxhp,w:t.w,h:t.h,alive:true};
+}
+
+// WEAPON PLACEMENTS
+function makeWeapon(type,x,y,player){
+  return{type:type,x:x,y:y,player:player,cooldown:0,alive:true};
+}
+
+// DEFAULT SETUP
+function setupDefault(){
+  structures=[];units=[];weapons=[];projectiles=[];particles=[];explosions=[];
+
+  // Player 1 - left side
+  // Castle walls
+  structures.push(makeStruct('keep',80,H-groundH-35,1));
+  structures.push(makeStruct('tower',130,H-groundH-30,1));
+  structures.push(makeStruct('wall',155,H-groundH-20,1));
+  structures.push(makeStruct('wall',171,H-groundH-20,1));
+  structures.push(makeStruct('wall',187,H-groundH-20,1));
+  structures.push(makeStruct('gate',210,H-groundH-22,1));
+
+  // Player 1 units
+  units.push(makeUnit('infantry',160,H-groundH-11,1));
+  units.push(makeUnit('infantry',175,H-groundH-11,1));
+  units.push(makeUnit('archer',140,H-groundH-11,1));
+  units.push(makeUnit('cavalry',120,H-groundH-12,1));
+
+  // Player 1 weapons
+  weapons.push(makeWeapon('catapult',100,H-groundH-8,1));
+  weapons.push(makeWeapon('crossbow',145,H-groundH-8,1));
+
+  // Player 2 - right side
+  structures.push(makeStruct('keep',W-80,H-groundH-35,2));
+  structures.push(makeStruct('tower',W-130,H-groundH-30,2));
+  structures.push(makeStruct('wall',W-155,H-groundH-20,2));
+  structures.push(makeStruct('wall',W-171,H-groundH-20,2));
+  structures.push(makeStruct('wall',W-187,H-groundH-20,2));
+  structures.push(makeStruct('gate',W-210,H-groundH-22,2));
+
+  units.push(makeUnit('infantry',W-160,H-groundH-11,2));
+  units.push(makeUnit('infantry',W-175,H-groundH-11,2));
+  units.push(makeUnit('archer',W-140,H-groundH-11,2));
+  units.push(makeUnit('cavalry',W-120,H-groundH-12,2));
+
+  weapons.push(makeWeapon('cannon',W-100,H-groundH-8,2));
+  weapons.push(makeWeapon('trebuchet',W-150,H-groundH-8,2));
+}
+
+// DRAWING
+var skyColors={
+  knights:['#87CEEB','#b0d8f0'],
+  pirates:['#7090b0','#4060a0'],
+  orcs:['#a0b870','#c0d890'],
+  undead:['#403060','#604880']
+};
+
+function drawSky(){
+  var g=ctx.createLinearGradient(0,0,0,H-groundH);
+  g.addColorStop(0,'#d4883a');
+  g.addColorStop(0.4,'#e8b060');
+  g.addColorStop(1,'#f0d090');
+  ctx.fillStyle=g;ctx.fillRect(0,0,W,H-groundH);
+  // Sun
+  ctx.fillStyle='#fff8c0';ctx.globalAlpha=0.8;
+  ctx.beginPath();ctx.arc(W*0.75,H*0.15,32,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#ffe060';ctx.globalAlpha=1;
+  ctx.beginPath();ctx.arc(W*0.75,H*0.15,22,0,Math.PI*2);ctx.fill();
+  // Clouds
+  drawCloud(W*0.2,H*0.12,50);
+  drawCloud(W*0.5,H*0.08,70);
+  drawCloud(W*0.85,H*0.18,45);
+}
+
+function drawCloud(x,y,r){
+  ctx.fillStyle='rgba(255,255,255,0.75)';
+  ctx.beginPath();ctx.arc(x,y,r*0.5,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(x+r*0.35,y+4,r*0.4,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(x-r*0.3,y+5,r*0.35,0,Math.PI*2);ctx.fill();
+  ctx.beginPath();ctx.arc(x+r*0.6,y+8,r*0.3,0,Math.PI*2);ctx.fill();
+}
+
+function drawGround(){
+  // Dirt base
+  var g=ctx.createLinearGradient(0,H-groundH,0,H);
+  g.addColorStop(0,'#8a6a30');g.addColorStop(0.3,'#7a5a28');g.addColorStop(1,'#5a3a18');
+  ctx.fillStyle=g;ctx.fillRect(0,H-groundH,W,groundH);
+  // Grass strip
+  ctx.fillStyle='#5a8a30';ctx.fillRect(0,H-groundH,W,10);
+  // Grass tufts
+  for(var i=0;i<W;i+=18){
+    ctx.fillStyle=i%36===0?'#4a7a28':'#6a9a40';
+    ctx.beginPath();ctx.moveTo(i,H-groundH);ctx.lineTo(i+4,H-groundH-7);ctx.lineTo(i+8,H-groundH);ctx.fill();
+  }
+  // Center dividing line
+  ctx.strokeStyle='rgba(255,200,50,0.3)';ctx.lineWidth=2;ctx.setLineDash([8,8]);
+  ctx.beginPath();ctx.moveTo(W/2,H-groundH+5);ctx.lineTo(W/2,H-5);ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawMountains(){
+  ctx.fillStyle='#b07850';
+  ctx.beginPath();ctx.moveTo(0,H-groundH);ctx.lineTo(60,H-groundH-80);ctx.lineTo(130,H-groundH-40);ctx.lineTo(200,H-groundH-90);ctx.lineTo(290,H-groundH-50);ctx.lineTo(350,H-groundH);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#c09060';
+  ctx.beginPath();ctx.moveTo(W,H-groundH);ctx.lineTo(W-60,H-groundH-70);ctx.lineTo(W-140,H-groundH-35);ctx.lineTo(W-210,H-groundH-85);ctx.lineTo(W-300,H-groundH-45);ctx.lineTo(W-360,H-groundH);ctx.closePath();ctx.fill();
+  // Snow caps
+  ctx.fillStyle='rgba(255,255,255,0.7)';
+  ctx.beginPath();ctx.moveTo(200,H-groundH-90);ctx.lineTo(185,H-groundH-60);ctx.lineTo(215,H-groundH-60);ctx.closePath();ctx.fill();
+}
+
+function drawStructure(s){
+  if(!s.alive)return;
+  var f=FACTIONS[s.faction];
+  var pct=s.hp/s.maxhp;
+  var col=f?f.castleColor:'#808080';
+  // Shadow
+  ctx.fillStyle='rgba(0,0,0,0.2)';ctx.fillRect(s.x-s.w/2+4,s.y-s.h/2+4,s.w,s.h);
+  // Body
+  ctx.fillStyle=pct>0.5?col:pct>0.25?'#907060':'#705040';
+  ctx.fillRect(s.x-s.w/2,s.y-s.h/2,s.w,s.h);
+  // Stone lines
+  ctx.strokeStyle='rgba(0,0,0,0.2)';ctx.lineWidth=0.5;
+  for(var r=0;r<s.h;r+=10)ctx.strokeRect(s.x-s.w/2,s.y-s.h/2+r,s.w,10);
+  // Battlements on tower/keep
+  if(s.type==='tower'||s.type==='keep'){
+    var bw=8,bh=6,bsp=12;
+    var startX=s.x-s.w/2;
+    for(var bx=startX;bx<s.x+s.w/2-bw;bx+=bsp){
+      ctx.fillStyle=col;ctx.fillRect(bx,s.y-s.h/2-bh,bw,bh);
+    }
+  }
+  // Flag on keep
+  if(s.type==='keep'){
+    ctx.strokeStyle='#4a3010';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.moveTo(s.x,s.y-s.h/2-6);ctx.lineTo(s.x,s.y-s.h/2-24);ctx.stroke();
+    ctx.fillStyle=f?f.color:'#c03020';
+    ctx.beginPath();ctx.moveTo(s.x,s.y-s.h/2-24);ctx.lineTo(s.x+14,s.y-s.h/2-18);ctx.lineTo(s.x,s.y-s.h/2-12);ctx.fill();
+  }
+  // HP bar
+  if(pct<1){
+    ctx.fillStyle='#400000';ctx.fillRect(s.x-s.w/2,s.y-s.h/2-6,s.w,4);
+    ctx.fillStyle=pct>0.5?'#40c040':pct>0.25?'#c0c000':'#c04000';
+    ctx.fillRect(s.x-s.w/2,s.y-s.h/2-6,s.w*pct,4);
+  }
+  // Damage cracks
+  if(pct<0.5){
+    ctx.strokeStyle='rgba(0,0,0,0.4)';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(s.x-4,s.y-s.h/2);ctx.lineTo(s.x-2,s.y);ctx.lineTo(s.x+3,s.y+s.h/4);ctx.stroke();
+  }
+}
+
+function drawUnit(u){
+  if(!u.alive)return;
+  var f=FACTIONS[u.faction];
+  var col=f?f.unitColor:'#404080';
+  var acc=f?f.accent:'#8090f0';
+  var flip=u.player===2?-1:1;
+  ctx.save();ctx.translate(u.x,u.y);ctx.scale(flip,1);
+  // Shadow
+  ctx.fillStyle='rgba(0,0,0,0.15)';ctx.beginPath();ctx.ellipse(0,u.h/2,u.w*0.6,4,0,0,Math.PI*2);ctx.fill();
+  if(u.type==='infantry'){
+    // Body
+    ctx.fillStyle=col;ctx.fillRect(-5,-16,10,14);
+    // Head
+    ctx.fillStyle=acc;ctx.beginPath();ctx.arc(0,-20,6,0,Math.PI*2);ctx.fill();
+    // Helmet
+    ctx.fillStyle=col;ctx.fillRect(-6,-25,12,7);ctx.fillRect(-7,-22,14,4);
+    // Shield
+    ctx.fillStyle=acc;ctx.fillRect(5,-15,5,10);
+    // Sword
+    ctx.strokeStyle='#c0c0c0';ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(-5,-18);ctx.lineTo(-12,-26);ctx.stroke();
+    // Legs
+    ctx.fillStyle=col;ctx.fillRect(-4,-2,4,8);ctx.fillRect(0,-2,4,8);
+  }else if(u.type==='archer'){
+    ctx.fillStyle=col;ctx.fillRect(-4,-14,8,12);
+    ctx.fillStyle=acc;ctx.beginPath();ctx.arc(0,-18,5,0,Math.PI*2);ctx.fill();
+    // Hood
+    ctx.fillStyle=col;ctx.beginPath();ctx.arc(0,-19,6,Math.PI,0);ctx.fill();
+    // Bow
+    ctx.strokeStyle='#8a6030';ctx.lineWidth=1.5;
+    ctx.beginPath();ctx.arc(8,-14,10,Math.PI*0.6,Math.PI*1.4);ctx.stroke();
+    ctx.strokeStyle='#c0a060';ctx.lineWidth=0.8;
+    ctx.beginPath();ctx.moveTo(8,-4);ctx.lineTo(8,-24);ctx.stroke();
+    ctx.fillStyle=col;ctx.fillRect(-3,-2,3,7);ctx.fillRect(0,-2,3,7);
+  }else if(u.type==='cavalry'){
+    // Horse
+    ctx.fillStyle='#8a6040';ctx.fillRect(-8,-8,16,10);
+    ctx.beginPath();ctx.arc(-8,-4,6,0,Math.PI*2);ctx.fill();
+    ctx.fillRect(-14,-8,8,6);
+    // Legs
+    ctx.fillStyle='#6a4828';ctx.fillRect(-6,2,4,8);ctx.fillRect(-1,2,4,8);ctx.fillRect(4,2,4,8);
+    // Rider
+    ctx.fillStyle=col;ctx.fillRect(-3,-20,8,12);
+    ctx.fillStyle=acc;ctx.beginPath();ctx.arc(1,-23,5,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle=col;ctx.fillRect(-4,-27,10,6);
+    // Lance
+    ctx.strokeStyle='#8a6030';ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(5,-22);ctx.lineTo(20,-28);ctx.stroke();
+    ctx.fillStyle='#c0c0c0';ctx.beginPath();ctx.moveTo(20,-28);ctx.lineTo(24,-30);ctx.lineTo(22,-26);ctx.fill();
+  }else if(u.type==='cannon'){
+    // Wheels
+    ctx.fillStyle='#5a3818';ctx.beginPath();ctx.arc(-6,4,6,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(6,4,6,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#8a5830';ctx.lineWidth=1;ctx.beginPath();ctx.arc(-6,4,6,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(6,4,6,0,Math.PI*2);ctx.stroke();
+    // Body
+    ctx.fillStyle='#404040';ctx.fillRect(-8,-2,16,6);ctx.beginPath();ctx.arc(8,1,4,0,Math.PI*2);ctx.fill();
+    // Barrel
+    ctx.fillStyle='#303030';ctx.fillRect(-2,-4,14,5);ctx.beginPath();ctx.arc(12,-1.5,3,0,Math.PI*2);ctx.fill();
+  }
+  // HP bar for units
+  var pct=u.hp/u.maxhp;
+  if(pct<1){
+    ctx.fillStyle='#400000';ctx.fillRect(-8,u.h/2-22,16,3);
+    ctx.fillStyle=pct>0.5?'#40c040':'#c04000';ctx.fillRect(-8,u.h/2-22,16*pct,3);
+  }
+  ctx.restore();
+}
+
+function drawWeapon(wp){
+  if(!wp.alive)return;
+  var f=FACTIONS[wp.player===1?G.p1faction:G.p2faction];
+  var col=f?f.color:'#804020';
+  var flip=wp.player===2?-1:1;
+  ctx.save();ctx.translate(wp.x,wp.y);ctx.scale(flip,1);
+  if(wp.type==='catapult'){
+    // Wheels
+    ctx.fillStyle='#5a3818';ctx.beginPath();ctx.arc(-10,0,7,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(8,0,7,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#8a5830';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(-10,0,7,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(8,0,7,0,Math.PI*2);ctx.stroke();
+    // Frame
+    ctx.fillStyle='#7a5020';ctx.fillRect(-10,-5,20,5);
+    // Arm
+    ctx.strokeStyle='#6a4010';ctx.lineWidth=4;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-5,-4);ctx.lineTo(8,-18);ctx.stroke();
+    // Cup
+    ctx.fillStyle='#5a3010';ctx.beginPath();ctx.arc(8,-18,5,0,Math.PI*2);ctx.fill();
+    // Rock
+    ctx.fillStyle='#808070';ctx.beginPath();ctx.arc(8,-18,4,0,Math.PI*2);ctx.fill();
+  }else if(wp.type==='cannon'){
+    ctx.fillStyle='#5a3818';ctx.beginPath();ctx.arc(-8,0,7,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(6,0,7,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#8a5830';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(-8,0,7,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(6,0,7,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle='#404040';ctx.fillRect(-8,-5,16,5);
+    ctx.fillStyle='#303030';ctx.fillRect(-2,-7,18,5);ctx.beginPath();ctx.arc(16,-4.5,3,0,Math.PI*2);ctx.fill();
+  }else if(wp.type==='crossbow'){
+    ctx.strokeStyle='#7a5020';ctx.lineWidth=3;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(-12,-2);ctx.lineTo(12,-2);ctx.stroke();
+    ctx.strokeStyle='#c09040';ctx.lineWidth=2;ctx.beginPath();ctx.arc(0,-2,10,Math.PI*0.8,Math.PI*2.2);ctx.stroke();
+    ctx.strokeStyle='#e0d080';ctx.lineWidth=0.8;ctx.beginPath();ctx.moveTo(-10,-2);ctx.lineTo(10,-2);ctx.stroke();
+  }else if(wp.type==='trebuchet'){
+    ctx.fillStyle='#5a3818';ctx.beginPath();ctx.arc(-12,0,8,0,Math.PI*2);ctx.fill();ctx.beginPath();ctx.arc(10,0,8,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#8a5830';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(-12,0,8,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.arc(10,0,8,0,Math.PI*2);ctx.stroke();
+    ctx.fillStyle='#7a5020';ctx.fillRect(-12,-4,24,4);
+    ctx.strokeStyle='#6a4010';ctx.lineWidth=4;ctx.lineCap='round';ctx.beginPath();ctx.moveTo(0,-3);ctx.lineTo(-14,-22);ctx.stroke();
+    ctx.strokeStyle='#5a3010';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(0,-3);ctx.lineTo(14,-8);ctx.stroke();
+    ctx.fillStyle='#404030';ctx.beginPath();ctx.arc(14,-8,5,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#808070';ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(-14,-22);ctx.lineTo(-14,-30);ctx.stroke();
+    ctx.fillStyle='#707060';ctx.beginPath();ctx.arc(-14,-30,4,0,Math.PI*2);ctx.fill();
+  }
+  // Highlight if current player's weapon
+  if(wp.player===G.turn&&!G.building){
+    ctx.strokeStyle='rgba(255,220,50,0.6)';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(0,-5,18,0,Math.PI*2);ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function drawProjectile(p){
+  if(!p.alive&&p.trail.length===0)return;
+  // Trail
+  for(var i=0;i<p.trail.length;i++){
+    var a=i/p.trail.length;
+    ctx.fillStyle='rgba(255,180,50,'+a*0.4+')';
+    var r=(p.r*0.5)*a;
+    ctx.beginPath();ctx.arc(p.trail[i].x,p.trail[i].y,r,0,Math.PI*2);ctx.fill();
+  }
+  if(!p.alive)return;
+  ctx.fillStyle=getColor(p.type);
+  ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill();
+  if(p.type==='crossbow'){
+    ctx.strokeStyle='#c09040';ctx.lineWidth=2;
+    var ang=Math.atan2(p.vy,p.vx);
+    ctx.beginPath();ctx.moveTo(p.x-Math.cos(ang)*10,p.y-Math.sin(ang)*10);ctx.lineTo(p.x+Math.cos(ang)*4,p.y+Math.sin(ang)*4);ctx.stroke();
+  }
+}
+
+function drawParticles(){
+  particles.forEach(function(p){
+    ctx.globalAlpha=p.life;ctx.fillStyle=p.color;
+    ctx.beginPath();ctx.arc(p.x,p.y,p.r*p.life,0,Math.PI*2);ctx.fill();
+  });
+  ctx.globalAlpha=1;
+  explosions.forEach(function(e){
+    ctx.globalAlpha=e.life*0.4;ctx.strokeStyle='#ff8020';ctx.lineWidth=2;
+    ctx.beginPath();ctx.arc(e.x,e.y,e.r,0,Math.PI*2);ctx.stroke();
+    ctx.globalAlpha=e.life*0.15;ctx.fillStyle='#ffcc20';
+    ctx.beginPath();ctx.arc(e.x,e.y,e.r*0.6,0,Math.PI*2);ctx.fill();
+  });
+  ctx.globalAlpha=1;
+}
+
+function drawAimLine(){
+  if(G.mode!=='aiming'&&G.mode!=='charging')return;
+  var wp=getActiveWeapon();if(!wp)return;
+  var ang=Math.atan2(G.aimY-wp.y,G.aimX-wp.x);
+  var spd=getSpeed(G.weapon,0.5);
+  var gm=getGravMult(G.weapon);
+  ctx.strokeStyle='rgba(255,220,50,0.3)';ctx.lineWidth=1;ctx.setLineDash([4,4]);
+  ctx.beginPath();
+  var px=wp.x,py=wp.y,pvx=Math.cos(ang)*spd,pvy=Math.sin(ang)*spd;
+  ctx.moveTo(px,py);
+  for(var i=0;i<30;i++){
+    px+=pvx;py+=pvy;pvy+=GRAV*gm;
+    ctx.lineTo(px,py);
+    if(py>H-groundH)break;
+  }
+  ctx.stroke();ctx.setLineDash([]);
+}
+
+function drawBuildGhost(mx,my){
+  if(!G.building)return;
+  ctx.globalAlpha=0.5;ctx.fillStyle='#80c080';
+  ctx.fillRect(mx-8,my-20,16,40);ctx.globalAlpha=1;
+}
+
+function drawTurnBanner(){
+  var pname=G.turn===1?G.p1name:G.p2name;
+  var fcol=G.turn===1?FACTIONS[G.p1faction].color:FACTIONS[G.p2faction].color;
+  ctx.fillStyle='rgba(0,0,0,0.45)';ctx.fillRect(W/2-70,4,140,22);
+  ctx.fillStyle=fcol;ctx.font='bold 13px Georgia';ctx.textAlign='center';
+  ctx.fillText(pname+"'s Turn — Round "+G.round,W/2,19);
+}
+
+function draw(){
+  if(!ctx)return;
+  ctx.clearRect(0,0,W,H);
+  drawSky();drawMountains();drawGround();
+  structures.forEach(drawStructure);
+  units.forEach(drawUnit);
+  weapons.forEach(drawWeapon);
+  projectiles.forEach(drawProjectile);
+  drawParticles();
+  drawAimLine();
+  drawTurnBanner();
+}
+
+var animId;
+function gameLoop(){
+  updatePhysics();
+  draw();
+  animId=requestAnimationFrame(gameLoop);
+}
+// INPUT HANDLING
+var mouseDown=false;var touchId=null;var powerInterval=null;
+
+function getActiveWeapon(){
+  var wps=weapons.filter(function(w){return w.player===G.turn&&w.alive;});
+  for(var i=0;i<wps.length;i++){if(wps[i].type===G.weapon)return wps[i];}
+  return wps[0]||null;
+}
+
+function getCanvasPos(e){
+  var r=canvas.getBoundingClientRect();
+  var scaleX=W/r.width,scaleY=H/r.height;
+  if(e.touches){
+    return{x:(e.touches[0].clientX-r.left)*scaleX,y:(e.touches[0].clientY-r.top)*scaleY};
+  }
+  return{x:(e.clientX-r.left)*scaleX,y:(e.clientY-r.top)*scaleY};
+}
+
+function startFire(pos){
+  if(G.building){placeBuilding(pos.x,pos.y);return;}
+  var wp=getActiveWeapon();if(!wp){status('No weapon available! Place a catapult or cannon first.');return;}
+  G.aimX=pos.x;G.aimY=pos.y;G.mode='charging';G.power=0;G.charging=true;
+  document.getElementById('powerbar-wrap').style.display='block';
+  document.getElementById('angle-display').style.display='block';
+  var ang=Math.atan2(pos.y-wp.y,pos.x-wp.x);
+  document.getElementById('angle-display').textContent='Angle: '+Math.round(ang*180/Math.PI)+'°';
+  powerInterval=setInterval(function(){
+    G.power=Math.min(1,G.power+0.025);
+    document.getElementById('powerbar-fill').style.width=(G.power*100)+'%';
+    var col=G.power<0.4?'#40c040':G.power<0.7?'#c0c000':'#c04000';
+    document.getElementById('powerbar-fill').style.background=col;
+  },40);
+}
+
+function releaseFire(pos){
+  if(!G.charging)return;
+  G.charging=false;clearInterval(powerInterval);
+  document.getElementById('powerbar-wrap').style.display='none';
+  document.getElementById('angle-display').style.display='none';
+  var wp=getActiveWeapon();if(!wp)return;
+  var dx=pos.x-wp.x,dy=pos.y-wp.y;
+  var dist=Math.sqrt(dx*dx+dy*dy);
+  if(dist<5){G.mode='playing';G.power=0;return;}
+  var ang=Math.atan2(dy,dx);
+  var spd=getSpeed(G.weapon,G.power);
+  var vx=Math.cos(ang)*spd,vy=Math.sin(ang)*spd;
+  projectiles.push(Projectile(wp.x,wp.y,vx,vy,G.weapon,G.turn));
+  G.mode='playing';G.fired=true;G.power=0;
+  status((G.turn===1?G.p1name:G.p2name)+' fires the '+G.weapon+'!');
+  setTimeout(function(){if(G.fired)autoNextTurn();},3000);
+}
+
+function autoNextTurn(){
+  nextTurn();
+}
+
+function moveAim(pos){
+  if(!G.charging)return;
+  G.aimX=pos.x;G.aimY=pos.y;
+  var wp=getActiveWeapon();if(!wp)return;
+  var ang=Math.atan2(pos.y-wp.y,pos.x-wp.x);
+  document.getElementById('angle-display').textContent='Angle: '+Math.round(ang*180/Math.PI)+'°';
+}
+
+// Mouse events
+canvas.addEventListener('mousedown',function(e){
+  e.preventDefault();mouseDown=true;
+  startFire(getCanvasPos(e));
+});
+canvas.addEventListener('mousemove',function(e){
+  e.preventDefault();if(!mouseDown)return;
+  moveAim(getCanvasPos(e));
+});
+canvas.addEventListener('mouseup',function(e){
+  e.preventDefault();mouseDown=false;
+  releaseFire(getCanvasPos(e));
+});
+canvas.addEventListener('mouseleave',function(e){
+  if(mouseDown){mouseDown=false;releaseFire(getCanvasPos(e));}
+});
+
+// Touch events
+canvas.addEventListener('touchstart',function(e){
+  e.preventDefault();
+  startFire(getCanvasPos(e));
+},{passive:false});
+canvas.addEventListener('touchmove',function(e){
+  e.preventDefault();
+  moveAim(getCanvasPos(e));
+},{passive:false});
+canvas.addEventListener('touchend',function(e){
+  e.preventDefault();
+  var r=canvas.getBoundingClientRect();
+  var scaleX=W/r.width,scaleY=H/r.height;
+  var t=e.changedTouches[0];
+  releaseFire({x:(t.clientX-r.left)*scaleX,y:(t.clientY-r.top)*scaleY});
+},{passive:false});
+
+// BUILDING SYSTEM
+var buildType='wall';
+function toggleBuild(){
+  G.building=!G.building;
+  if(G.building){
+    status('BUILD MODE: Tap battlefield to place walls and towers. Tap Build again to exit.');
+    showBuildMenu();
+  }else{
+    status('Build mode off.');
+    var bm=document.getElementById('build-menu');
+    if(bm)bm.remove();
+  }
+}
+
+function showBuildMenu(){
+  var old=document.getElementById('build-menu');if(old)old.remove();
+  var div=document.createElement('div');
+  div.id='build-menu';
+  div.style.cssText='position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);background:#2a1808;border:2px solid #8a5020;border-radius:8px;padding:12px;z-index:50;display:flex;flex-direction:column;gap:6px;min-width:160px';
+  div.innerHTML='<div style="color:#ffd060;font-size:13px;text-align:center;margin-bottom:4px">Place Structure</div>';
+  ['wall','tower','gate','keep'].forEach(function(t){
+    var b=document.createElement('button');
+    b.className='btn'+(buildType===t?' active':'');
+    b.textContent=STRUCT_TYPES[t].name+' (HP:'+STRUCT_TYPES[t].maxhp+')';
+    b.onclick=function(){buildType=t;document.querySelectorAll('#build-menu .btn').forEach(function(x){x.classList.remove('active');});b.classList.add('active');};
+    div.appendChild(b);
+  });
+  var cb=document.createElement('button');cb.className='btn red';cb.textContent='Done Building';cb.onclick=function(){toggleBuild();};
+  div.appendChild(cb);
+  document.getElementById('canvas-wrap').appendChild(div);
+}
+
+function placeBuilding(x,y){
+  var side=G.turn===1?(x<W/2):(x>W/2);
+  if(!side){status('You can only build on your own side!');return;}
+  var s=makeStruct(buildType,x,Math.min(y,H-groundH-STRUCT_TYPES[buildType].h/2),G.turn);
+  structures.push(s);
+  status('Placed '+STRUCT_TYPES[buildType].name+'!');
+}
+
+// DICE SYSTEM
+var DICE_FACES=['⚀','⚁','⚂','⚃','⚄','⚅'];
+var combatLog=[];
+
+function rollDice(){
+  var d1=Math.floor(Math.random()*6)+1;
+  var d2=Math.floor(Math.random()*6)+1;
+  var att=G.turn===1?G.p1name:G.p2name;
+  var def=G.turn===1?G.p2name:G.p1name;
+  var total=d1+d2;
+  var result='';
+  if(total>=10){result=att+' wins the clash! Enemy loses 1 unit.';}
+  else if(total>=7){result='Draw! Both sides hold ground.';}
+  else{result=def+' repels the attack! Attacker loses 1 unit.';}
+  if(total>=10){killOneUnit(G.turn===1?2:1);}
+  else if(total<7){killOneUnit(G.turn);}
+  var overlay=document.getElementById('dice-overlay');
+  document.getElementById('dice-title').textContent=att+' attacks!';
+  document.getElementById('dice-val').textContent=DICE_FACES[d1-1]+' '+DICE_FACES[d2-1];
+  document.getElementById('dice-desc').textContent='Rolled '+d1+' + '+d2+' = '+total+'\n'+result;
+  overlay.style.display='block';
+  status(result);
+  combatLog.push(att+' rolled '+total+': '+result);
+}
+
+function killOneUnit(player){
+  var alive=units.filter(function(u){return u.player===player&&u.alive;});
+  if(alive.length>0){
+    var u=alive[Math.floor(Math.random()*alive.length)];
+    u.hp=0;u.alive=false;
+    spawnExplosion(u.x,u.y,15);
+    updateHPBar(player);
+  }
+}
+
+function closeDice(){document.getElementById('dice-overlay').style.display='none';}
+
+// TURN SYSTEM
+function nextTurn(){
+  G.fired=false;
+  G.turn=G.turn===1?2:1;
+  if(G.turn===1)G.round++;
+  G.mode='playing';
+  var pname=G.turn===1?G.p1name:G.p2name;
+  if(G.players===1&&G.turn===2){
+    G.mode='cpu';
+    status('CPU is planning its attack...');
+    setTimeout(cpuTurn,1000);
+  } else {
+    status(pname+"'s turn! Round "+G.round+". Select a weapon and fire.");
+  }
+}
+
+// WEAPON SELECTION
+function selectWeapon(type){
+  G.weapon=type;
+  document.querySelectorAll('[id^=w-]').forEach(function(b){b.classList.remove('active');});
+  var btn=document.getElementById('w-'+type);if(btn)btn.classList.add('active');
+  status('Selected: '+type+'. Tap and hold on the battlefield to aim and fire!');
+}
+
+// RESET
+function resetGame(){
+  projectiles=[];particles=[];explosions=[];
+  G.turn=1;G.round=1;G.mode='playing';G.fired=false;G.building=false;
+  var bm=document.getElementById('build-menu');if(bm)bm.remove();
+  setupDefault();
+  document.getElementById('p1-hp').style.width='100%';
+  document.getElementById('p2-hp').style.width='100%';
+  status('Game reset! '+G.p1name+" goes first.");
+}
+
+// STATUS
+function status(msg){document.getElementById('status-bar').textContent=msg;}
+
+// MODAL
+function showModal(title,text,btns,cb){
+  document.getElementById('modal-title').textContent=title;
+  document.getElementById('modal-text').textContent=text;
+  var bc=document.getElementById('modal-btns');bc.innerHTML='';
+  btns.forEach(function(lbl){
+    var b=document.createElement('button');b.className='btn';b.textContent=lbl;
+    b.onclick=function(){closeModal();if(cb)cb(lbl);};
+    bc.appendChild(b);
+  });
+  document.getElementById('modal').style.display='flex';
+}
+function closeModal(){document.getElementById('modal').style.display='none';}
+function openMenu(){
+  showModal('Siege & Steel','Choose game mode:',['1 Player','2 Players','4 Players','Rules'],function(choice){
+    if(choice==='1 Player'){G.players=1;G.p1name='Knights';G.p2name='CPU Orcs';G.p1faction='knights';G.p2faction='orcs';document.getElementById('p1-badge').textContent='P1: Knights';document.getElementById('p2-badge').textContent='CPU: Orcs';resetGame();}
+    else if(choice==='2 Players'){G.players=2;G.p1name='Knights';G.p2name='Pirates';G.p1faction='knights';G.p2faction='pirates';document.getElementById('p1-badge').textContent='P1: Knights';document.getElementById('p2-badge').textContent='P2: Pirates';resetGame();}
+    else if(choice==='4 Players'){G.players=4;G.p1name='Knights';G.p2name='Pirates';G.p1faction='knights';G.p2faction='pirates';document.getElementById('p1-badge').textContent='P1: Knights';document.getElementById('p2-badge').textContent='P2: Pirates';resetGame();status('4 Player mode! Teams alternate turns.');}
+    else if(choice==='Rules'){showModal('How to Play','1. Tap & hold on the battlefield to aim. Release to fire!\n2. Power bar fills while held — release for stronger shot.\n3. Hit enemy units and structures to destroy them.\n4. Use Dice button for hand-to-hand combat.\n5. Build walls and towers with the Build button.\n6. Destroy all enemy structures to win!',['Got it!'],null);}
+  });
+}
+// CPU AI
+function cpuTurn(){
+  if(G.players!==1||G.turn!==2)return;
+  status('CPU is thinking...');
+  // Pick a random weapon type for variety
+  var cpuWeapons=['catapult','cannon','trebuchet','crossbow'];
+  var cpuWtype=cpuWeapons[Math.floor(Math.random()*cpuWeapons.length)];
+  var wp=weapons.filter(function(w){return w.player===2&&w.alive;})[0];
+  if(!wp){
+    G.mode='playing';
+    G.turn=1;
+    status('CPU has no weapons! Your turn.');
+    return;
+  }
+  setTimeout(function(){
+    // Find best target - prioritize structures then units
+    var targets=structures.filter(function(s){return s.player===1&&s.alive;});
+    if(targets.length===0)targets=units.filter(function(u){return u.player===1&&u.alive;});
+    if(targets.length===0){
+      status('CPU has no targets. Your turn!');
+      G.mode='playing';
+      G.turn=1;
+      return;
+    }
+    // Pick closest target with some randomness
+    targets.sort(function(a,b){
+      return Math.abs(a.x-wp.x)-Math.abs(b.x-wp.x);
+    });
+    var target=targets[Math.floor(Math.random()*Math.min(2,targets.length))];
+    var tx=target.x+(Math.random()-0.5)*30;
+    var ty=target.y+(Math.random()-0.5)*15;
+    var dx=tx-wp.x,dy=ty-wp.y;
+    var dist=Math.sqrt(dx*dx+dy*dy);
+    var power=0.5+Math.random()*0.45;
+    var spd=getSpeed(cpuWtype,power);
+    var gm=getGravMult(cpuWtype);
+    // Aim slightly above target to account for gravity arc
+    var arcComp=dist*gm*0.08;
+    var ang=Math.atan2(dy-arcComp,dx);
+    var vx=Math.cos(ang)*spd,vy=Math.sin(ang)*spd;
+    projectiles.push(Projectile(wp.x,wp.y,vx,vy,cpuWtype,2));
+    status('CPU fires the '+cpuWtype+'! Watch out!');
+    // After projectile lands, hand back to player
+    setTimeout(function(){
+      G.mode='playing';
+      G.turn=1;
+      status("Your turn! Round "+G.round+". Fire when ready.");
+    },2800);
+  },1200);
+}
+
+
+
+// INIT
+window.addEventListener('load',function(){
+  resize();
+  setupDefault();
+  gameLoop();
+  status("Welcome to Siege & Steel! Tap Menu to choose players. Tap & hold battlefield to aim and fire!");
+  // Show welcome modal after short delay
+  setTimeout(function(){
+    showModal(
+      '⚔ Siege & Steel ⚔',
+      'A physics siege battle game!\n\nTap & HOLD on the battlefield to aim. RELEASE to fire — longer hold = more power!\n\nUse Dice for hand-to-hand combat. Build walls and towers to defend your castle.\n\nDestroy all enemy structures to win!',
+      ['1 Player','2 Players','4 Players'],
+      function(choice){
+        if(choice==='1 Player'){
+          G.players=1;G.p1name='Knights';G.p2name='CPU Orcs';
+          G.p1faction='knights';G.p2faction='orcs';
+          document.getElementById('p1-badge').textContent='P1: Knights';
+          document.getElementById('p2-badge').textContent='CPU: Orcs';
+          resetGame();
+        }else if(choice==='2 Players'){
+          G.players=2;G.p1name='Knights';G.p2name='Pirates';
+          G.p1faction='knights';G.p2faction='pirates';
+          document.getElementById('p1-badge').textContent='P1: Knights';
+          document.getElementById('p2-badge').textContent='P2: Pirates';
+          resetGame();
+        }else if(choice==='4 Players'){
+          G.players=4;G.p1name='Knights';G.p2name='Pirates';
+          G.p1faction='knights';G.p2faction='pirates';
+          document.getElementById('p1-badge').textContent='P1: Knights';
+          document.getElementById('p2-badge').textContent='P2: Pirates';
+          resetGame();
+          status('4 Player hotseat mode! Teams alternate turns.');
+        }
+      }
+    );
+  },400);
+});
+</script>
+</body>
+</html>
